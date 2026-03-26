@@ -73,19 +73,27 @@ namespace TenrenDeploymentInstaller
 
                 if (downloadError != null) throw downloadError;
 
-                // ── 2. Extract ──
-                UpdateUI("正在解壓縮...", 72);
+                // ── 2. Uninstall old browsers (先清後裝) ──
+                UpdateUI("正在移除舊版瀏覽器...", 72);
+                Updater.UninstallOldBrowsers();
+
+                // ── 3. Extract ──
+                UpdateUI("正在解壓縮...", 76);
                 Updater.ExtractZip(appDataZip, Updater.InstallDir);
 
-                // ── 3. Chrome Win7 compat ──
-                UpdateUI("正在設定相容性模式...", 80);
+                // ── 4. Chrome Win7 compat ──
+                UpdateUI("正在設定相容性模式...", 82);
                 Updater.SetChromeWin7Compat();
 
-                // ── 4. Shortcuts ──
-                UpdateUI("正在複製捷徑到桌面...", 85);
+                // ── 5. Set default browser ──
+                UpdateUI("正在設定預設瀏覽器...", 86);
+                Updater.SetAsDefaultBrowser();
+
+                // ── 6. Shortcuts ──
+                UpdateUI("正在複製捷徑到桌面...", 90);
                 Updater.CopyShortcuts();
 
-                // ── 4. Extend ──
+                // ── 7. Extend ──
                 UpdateUI("正在執行延伸設定...", 95);
                 Updater.RunExtendBat();
 
