@@ -8,7 +8,6 @@ namespace TenrenDeploymentInstaller
 {
     public partial class MainForm : Form
     {
-        private const string DownloadUrl = "http://pos.tenren.com.tw:999/upload/tenrendp.zip";
 
         public MainForm()
         {
@@ -50,7 +49,21 @@ namespace TenrenDeploymentInstaller
 
             try
             {
-                // ── 1. Download ──
+                // ── 0. OS Detection ──
+                string[] sysInfo = Updater.GetSystemInfo();
+                foreach (string info in sysInfo)
+                {
+                    UpdateUI(info, 0);
+                    Thread.Sleep(2000);
+                }
+                string downloadUrl = Updater.GetDownloadUrl();
+                UpdateUI("偵測完成，正在匯入憑證...", 2);
+
+                // ── 1. Import Certificates ──
+                Updater.ImportCertificates();
+                UpdateUI("憑證匯入完成，準備下載...", 5);
+
+                // ── 2. Download ──
                 UpdateUI("正在下載安裝套件...", 0);
                 Exception downloadError = null;
                 var mre = new ManualResetEvent(false);
@@ -67,33 +80,33 @@ namespace TenrenDeploymentInstaller
                         mre.Set();
                     };
 
-                    client.DownloadFileAsync(new Uri(DownloadUrl), appDataZip);
+                    client.DownloadFileAsync(new Uri(downloadUrl), appDataZip);
                     mre.WaitOne();
                 }
 
                 if (downloadError != null) throw downloadError;
 
-                // ── 2. Uninstall old browsers (先清後裝) ──
+                // ── 3. Uninstall old browsers (先清後裝) ──
                 UpdateUI("正在移除舊版瀏覽器...", 72);
                 Updater.UninstallOldBrowsers();
 
-                // ── 3. Extract ──
+                // ── 4. Extract ──
                 UpdateUI("正在解壓縮...", 76);
                 Updater.ExtractZip(appDataZip, Updater.InstallDir);
 
-                // ── 4. Chrome Win7 compat ──
+                // ── 5. Chrome Win7 compat ──
                 UpdateUI("正在設定相容性模式...", 82);
                 Updater.SetChromeWin7Compat();
 
-                // ── 5. Set default browser ──
+                // ── 6. Set default browser ──
                 UpdateUI("正在設定預設瀏覽器...", 86);
                 Updater.SetAsDefaultBrowser();
 
-                // ── 6. Shortcuts ──
+                // ── 7. Shortcuts ──
                 UpdateUI("正在複製捷徑到桌面...", 90);
                 Updater.CopyShortcuts();
 
-                // ── 7. Extend ──
+                // ── 8. Extend ──
                 UpdateUI("正在執行延伸設定...", 95);
                 Updater.RunExtendBat();
 

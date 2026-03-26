@@ -1,7 +1,10 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using Microsoft.Win32;
 
@@ -17,6 +20,160 @@ namespace TenrenDeploymentInstaller
         /// </summary>
         public static readonly string ChromeDir =
             Path.Combine(InstallDir, "GoogleChrome");
+
+        /// <summary>
+        /// 偵測 Windows 主版號（從 registry 讀取，Win10/11 才有 CurrentMajorVersionNumber）。
+        /// Win7 = 6.1 → 回傳 win7 下載網址；其餘視為 Win10/11。
+        /// </summary>
+        public static string GetDownloadUrl()
+        {
+            int major = Environment.OSVersion.Version.Major; // 預設值，manifest 已宣告 supportedOS
+            try
+            {
+                using (RegistryKey k = Registry.LocalMachine.OpenSubKey(
+                    @"SOFTWARE\Microsoft\Windows NT\CurrentVersion"))
+                {
+                    if (k != null)
+                    {
+                        // Win10/11 有 CurrentMajorVersionNumber (DWORD)
+                        object majorVal = k.GetValue("CurrentMajorVersionNumber");
+                        if (majorVal is int)
+                            major = (int)majorVal;
+                        else
+                        {
+                            // Win7/8 用 CurrentVersion 字串（格式 "6.1" / "6.2" / "6.3"）
+                            string cv = k.GetValue("CurrentVersion") as string;
+                            if (!string.IsNullOrEmpty(cv))
+                            {
+                                string[] parts = cv.Split('.');
+                                if (parts.Length > 0) int.TryParse(parts[0], out major);
+                            }
+                        }
+                    }
+                }
+            }
+            catch { }
+
+            return major <= 6
+                ? "http://pos.tenren.com.tw:999/upload/tenrendp_win7.zip"
+                : "http://pos.tenren.com.tw:999/upload/tenrendp_win10.zip";
+        }
+
+        /// <summary>
+        /// 收集本機系統資訊，回傳 5 個字串項目（每項顯示 2 秒，共 10 秒）。
+        /// </summary>
+        public static string[] GetSystemInfo()
+        {
+            var items = new List<string>();
+
+            // 1. 作業系統
+            string os = ReadRegistryString(Registry.LocalMachine,
+                @"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "ProductName")
+                ?? Environment.OSVersion.VersionString;
+            items.Add("作業系統：" + os.Trim());
+
+            // 2. CPU
+            string cpu = ReadRegistryString(Registry.LocalMachine,
+                @"HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString")
+                ?? "無法讀取";
+            items.Add("處理器：" + cpu.Trim());
+
+            // 3. RAM
+            ulong totalBytes = GetTotalPhysicalMemory();
+            string ram = totalBytes > 0
+                ? (totalBytes / 1073741824.0).ToString("F1") + " GB"
+                : "無法讀取";
+            items.Add("記憶體：" + ram);
+
+            // 4. 系統磁碟割用空間
+            try
+            {
+                string root = Path.GetPathRoot(
+                    Environment.GetFolderPath(Environment.SpecialFolder.System));
+                var drive = new DriveInfo(root);
+                string free  = (drive.AvailableFreeSpace / 1073741824.0).ToString("F1");
+                string total = (drive.TotalSize          / 1073741824.0).ToString("F1");
+                items.Add("系統磁碟 " + root + "：可用 " + free + " GB / 共 " + total + " GB");
+            }
+            catch { items.Add("系統磁碟：讀取失敗"); }
+
+            // 5. 電腦名稱
+            items.Add("電腦名稱：" + Environment.MachineName);
+
+            return items.ToArray();
+        }
+
+        private static string ReadRegistryString(RegistryKey hive, string subPath, string valueName)
+        {
+            try
+            {
+                using (RegistryKey k = hive.OpenSubKey(subPath))
+                    if (k != null) return k.GetValue(valueName) as string;
+            }
+            catch { }
+            return null;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct MEMORYSTATUSEX
+        {
+            public uint  dwLength;
+            public uint  dwMemoryLoad;
+            public ulong ullTotalPhys;
+            public ulong ullAvailPhys;
+            public ulong ullTotalPageFile;
+            public ulong ullAvailPageFile;
+            public ulong ullTotalVirtual;
+            public ulong ullAvailVirtual;
+            public ulong ullAvailExtendedVirtual;
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool GlobalMemoryStatusEx(ref MEMORYSTATUSEX lpBuffer);
+
+        private static ulong GetTotalPhysicalMemory()
+        {
+            try
+            {
+                var mem = new MEMORYSTATUSEX
+                    { dwLength = (uint)Marshal.SizeOf(typeof(MEMORYSTATUSEX)) };
+                if (GlobalMemoryStatusEx(ref mem)) return mem.ullTotalPhys;
+            }
+            catch { }
+            return 0;
+        }
+
+        /// <summary>
+        /// 將 sectigo_certs 資料夾內的憑證匯入本機憑證存放區。
+        /// root_r46.crt  → Trusted Root Certification Authorities
+        /// ca_dv_r36.crt → Intermediate Certification Authorities
+        /// 已存在的憑證會自動略過。
+        /// </summary>
+        public static void ImportCertificates()
+        {
+            string certsDir = Path.Combine(
+                AppDomain.CurrentDomain.BaseDirectory, "sectigo_certs");
+            if (!Directory.Exists(certsDir)) return;
+
+            // Root CA
+            ImportCert(Path.Combine(certsDir, "root_r46.crt"), StoreName.Root);
+            // Intermediate CA
+            ImportCert(Path.Combine(certsDir, "ca_dv_r36.crt"), StoreName.CertificateAuthority);
+        }
+
+        private static void ImportCert(string certPath, StoreName storeName)
+        {
+            if (!File.Exists(certPath)) return;
+            try
+            {
+                var cert = new X509Certificate2(certPath);
+                var store = new X509Store(storeName, StoreLocation.LocalMachine);
+                store.Open(OpenFlags.ReadWrite);
+                store.Add(cert);
+                store.Close();
+            }
+            catch { }
+        }
 
         public static void ExtractZip(string zipPath, string destDir)
         {
