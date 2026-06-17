@@ -235,7 +235,7 @@ namespace TenrenDeploymentInstaller
             CreateShortcut(
                 Path.Combine(desktop, "POS總部管理系統.lnk"),
                 chromePath,
-                "http://pos.tenren.com.tw:999/",
+                "http://pos.tenren.com.tw:999/ -disable-background-networking",
                 ChromeDir);
 
             CreateShortcut(
@@ -266,7 +266,7 @@ namespace TenrenDeploymentInstaller
             CreateShortcut(
                 Path.Combine(desktop, "GoogleChrome.lnk"),
                 chromePath,
-                null,
+                " -disable-background-networking",
                 ChromeDir);
         }
 
