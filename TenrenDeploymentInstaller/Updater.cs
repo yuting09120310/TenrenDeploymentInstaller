@@ -241,25 +241,25 @@ namespace TenrenDeploymentInstaller
             CreateShortcut(
                 Path.Combine(desktop, "BI二代.lnk"),
                 chromePath,
-                "https://bis.tenren.com.tw:666/",
+                "https://bis.tenren.com.tw:666/ -disable-background-networking",
                 ChromeDir);
 
             CreateShortcut(
                 Path.Combine(desktop, "HR.lnk"),
                 chromePath,
-                "https://hrpm.tenren.com.tw/InfoPlug/SignIn.do",
+                "https://hrpm.tenren.com.tw/InfoPlug/SignIn.do -disable-background-networking",
                 ChromeDir);
 
             CreateShortcut(
                 Path.Combine(desktop, "你訂後台.lnk"),
                 chromePath,
-                "https://ecms.nidin.shop/",
+                "https://ecms.nidin.shop/ -disable-background-networking",
                 ChromeDir);
 
             CreateShortcut(
                 Path.Combine(desktop, "mytenren.lnk"),
                 chromePath,
-                "https://mytenren.net/",
+                "https://mytenren.net/ -disable-background-networking",
                 ChromeDir);
 
             // ── Chrome 本身的捷徑 ──
